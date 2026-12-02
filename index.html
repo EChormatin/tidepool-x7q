@@ -26,6 +26,7 @@
   button.plain { background: #f1f3f4; color: #1a73e8; }
   #status { font-size: 14px; line-height: 1.5; text-align: left; background: #f8f9fa; border-radius: 8px; padding: 10px 12px; }
   #wait { display: none; color: #5f6368; text-align: center; margin-top: 40vh; }
+  #appFrame { display: none; position: fixed; top: env(safe-area-inset-top); left: 0; right: 0; bottom: 0; width: 100%; height: calc(100% - env(safe-area-inset-top)); border: 0; background: #fff; }
 </style>
 <script>
   // ===== Config =====
@@ -37,10 +38,12 @@
   var LS_ENDPOINT = 'superemma-push-endpoint';        // localStorage key for the last subscription sent to the relay
   var SETUP_PARAM = 'setup';                          // ?setup always shows this panel
   var NET_TIMEOUT_MS = 2000;                          // longest wait for the relay before opening SuperEmma anyway
+  var IPHONE_MODE = 'A';                              // 'A' shows SuperEmma full screen in a frame inside this app; 'B' forwards to it (Safari sheet)
 </script>
 </head>
 <body>
 <div id="wait">Opening SuperEmma...</div>
+<iframe id="appFrame" allow="clipboard-write; microphone"></iframe>
 <div id="panel">
   <img class="logo" src="apple-touch-icon.png" alt="">
   <h1>SuperEmma notifications</h1>
@@ -112,7 +115,15 @@
   function openSuperEmma_() {
     var url = IS_IPHONE ? EXEC_URL + '?' + PHONE_QUERY + (THREAD ? '&thread=' + encodeURIComponent(THREAD) : '')
                         : EXEC_URL + (THREAD ? '?thread=' + encodeURIComponent(THREAD) : '');
-    console.log('shell: opening ' + url); // debug
+    console.log('shell: opening ' + url + (IS_IPHONE && IPHONE_MODE === 'A' ? ' in the frame' : '')); // debug
+    if (IS_IPHONE && IPHONE_MODE === 'A') {
+      $('panel').style.display = 'none';
+      $('wait').style.display = 'none';
+      var f = $('appFrame');
+      f.src = url;
+      f.style.display = 'block';
+      return;
+    }
     location.replace(url);
   }
 
