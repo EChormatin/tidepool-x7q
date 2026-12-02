@@ -51,6 +51,7 @@
   </div>
   <button id="enableNotif">Enable notifications</button>
   <button id="testNotif">Send test notification</button>
+  <button class="plain" id="localNotif">Show notification without the server</button>
   <div class="row" id="status"></div>
   <button class="plain" id="openApp">Open SuperEmma</button>
   <button class="plain" id="forgetSecret">Change secret</button>
@@ -132,28 +133,29 @@
     $('forgetSecret').style.display = hasSecret ? 'block' : 'none';
     $('enableNotif').style.display = (HAS_PUSH && hasSecret && perm === 'default') ? 'block' : 'none'; // the browser asks only once
     $('testNotif').style.display = (HAS_PUSH && hasSecret && perm === 'granted') ? 'block' : 'none';
+    $('localNotif').style.display = (HAS_PUSH && perm === 'granted') ? 'block' : 'none'; // checks display only, skipping push delivery
     var lines = [];
     if (IS_IPHONE && !STANDALONE) lines.push('Add this page to your Home Screen (Share, then Add to Home Screen), then open it from the icon to turn on notifications.');
     else if (!HAS_PUSH) lines.push('This browser cannot receive notifications.');
     else if (!hasSecret) lines.push('Paste the shared secret first.');
     else lines.push('Notifications: ' + (perm === 'granted' ? 'on' : perm === 'denied' ? 'blocked. Allow them in the browser site settings, then reload.' : 'not turned on yet'));
-    if (msg) lines.push(msg);
+    if (msg) lines = lines.concat(String(msg).split('\n'));
     $('status').innerHTML = lines.map(function (l) { return '<div>' + l.replace(/</g, '&lt;') + '</div>'; }).join('');
   }
 
-  function showDevices_() {
+  function showDevices_(msg) {
     if (!secret_()) return;
     relay_('GET', '/devices').then(function (j) {
       var d = j.devices || {};
-      render_('Registered: iPhone ' + (d.iphone && d.iphone.live ? 'yes' : 'no') + ', Mac ' + (d.mac && d.mac.live ? 'yes' : 'no') + '. Badge count ' + j.count + '.');
-    }).catch(function (err) { render_('Relay check failed: ' + err.message); });
+      render_((msg ? msg + '\n' : '') + 'Registered: iPhone ' + (d.iphone && d.iphone.live ? 'yes' : 'no') + ', Mac ' + (d.mac && d.mac.live ? 'yes' : 'no') + '. Badge count ' + j.count + '.'); // keeps the last result visible
+    }).catch(function (err) { render_((msg ? msg + '\n' : '') + 'Relay check failed: ' + err.message); });
   }
 
   function showPanel_(msg) {
     $('wait').style.display = 'none';
     $('panel').style.display = 'block';
     render_(msg);
-    showDevices_();
+    showDevices_(msg);
   }
 
   $('saveSecret').onclick = function () {
@@ -178,8 +180,15 @@
       return relay_('POST', '/send', { payload: { title: 'SuperEmma test', body: 'Notifications work. Tap or click to open SuperEmma.', threadId: '' }, devices: [DEVICE] });
     }).then(function (j) {
       var r = (j.results || {})[DEVICE] || {};
-      showPanel_(r.sent ? 'Test sent. It should appear within a few seconds.' : 'Test not sent: ' + (r.reason || r.detail || ('status ' + r.status)));
+      showPanel_(r.sent ? 'Test sent at ' + new Date().toLocaleTimeString() + ' (push service status ' + r.status + '). It should appear within a few seconds.' : 'Test not sent: ' + (r.reason || r.detail || ('status ' + r.status)));
     }).catch(function (err) { showPanel_('Test failed: ' + err.message); });
+  };
+  $('localNotif').onclick = function () {
+    swReady.then(function (reg) {
+      console.log('shell: local notification'); // debug
+      return reg.showNotification('SuperEmma local test', { body: 'Shown directly by this page, without the server.', icon: 'icon-192.png', tag: 'superemma-local' });
+    }).then(function () { showPanel_('Local notification shown at ' + new Date().toLocaleTimeString() + '. If no banner appeared, macOS or Chrome is hiding it.'); })
+      .catch(function (err) { showPanel_('Local notification failed: ' + err.message); });
   };
   $('openApp').onclick = openSuperEmma_;
 
