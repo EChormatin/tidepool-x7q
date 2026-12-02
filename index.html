@@ -38,6 +38,7 @@
   var LS_ENDPOINT = 'superemma-push-endpoint';        // localStorage key for the last subscription sent to the relay
   var SETUP_PARAM = 'setup';                          // ?setup always shows this panel
   var NET_TIMEOUT_MS = 2000;                          // longest wait for the relay before opening SuperEmma anyway
+  var BADGE_POST_DELAY_MS = 3000;                     // wait for counts to settle before saving the badge count at the relay
   var IPHONE_MODE = 'A';                              // 'A' shows SuperEmma full screen in a frame inside this app; 'B' forwards to it (Safari sheet)
 </script>
 </head>
@@ -202,6 +203,21 @@
       .catch(function (err) { showPanel_('Local notification failed: ' + err.message); });
   };
   $('openApp').onclick = openSuperEmma_;
+
+  // iPhone Mode A: SuperEmma (inside the frame) posts its unread Mail count; it becomes the icon badge and the relay's stored count.
+  var badgePostTimer = null;
+  window.addEventListener('message', function (ev) {
+    var host = '';
+    try { host = new URL(ev.origin).hostname; } catch (e) { return; }
+    if (!/\.googleusercontent\.com$/.test(host)) return;           // only SuperEmma's frame
+    var d = ev.data || {};
+    if (d.type !== 'superemma-badge' || !IS_IPHONE || !('setAppBadge' in navigator)) return;
+    var n = Math.max(0, Math.floor(Number(d.count) || 0));
+    console.log('shell: badge from SuperEmma ' + n); // debug
+    (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function (err) { console.log('shell: badge failed ' + err); }); // debug
+    clearTimeout(badgePostTimer);
+    badgePostTimer = setTimeout(function () { if (secret_()) relay_('POST', '/count', { count: n }).catch(function () {}); }, BADGE_POST_DELAY_MS); // keeps the count the app shows on open current
+  });
 
   // On open: once this device is fully set up, refresh the subscription and badge and go straight to SuperEmma.
   var ready = HAS_PUSH && Notification.permission === 'granted' && !!secret_() && (!IS_IPHONE || STANDALONE);
