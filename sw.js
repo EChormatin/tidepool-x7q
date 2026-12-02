@@ -2,6 +2,7 @@
 // ===== Config =====
 var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzll3o_7wlJSffe0Q-hUEt5QTrJEgFldumEFxr2Ih_IaiFX3zm-uWQV-ujwjmE8BDdh8A/exec'; // live deployment, never change
 var NOTIF_ICON = 'icon-192.png';    // relative to this file
+var DESKTOP_QUERY = 'view=desktop'; // the Mac opens SuperEmma's desktop view directly (its own phone-to-desktop redirect does not run in a tab opened from a notification)
 var IS_IPHONE = /iPhone|iPad|iPod/.test(self.navigator.userAgent); // iPhone opens the shell app, the Mac opens /exec in a tab
 
 self.addEventListener('install', function () { console.log('sw: install'); self.skipWaiting(); }); // debug
@@ -30,6 +31,6 @@ self.addEventListener('notificationclick', function (e) {
   console.log('sw: notificationclick thread=' + thread); // debug
   e.notification.close();
   var target = IS_IPHONE ? self.registration.scope + (thread ? '?thread=' + encodeURIComponent(thread) : '') // stays inside the Home Screen app, which forwards to SuperEmma
-                         : EXEC_URL + (thread ? '?thread=' + encodeURIComponent(thread) : '');           // normal /exec URL in a new Chrome tab
+                         : EXEC_URL + '?' + DESKTOP_QUERY + (thread ? '&thread=' + encodeURIComponent(thread) : '');   // desktop view in a new Chrome tab
   e.waitUntil(self.clients.openWindow(target));
 });

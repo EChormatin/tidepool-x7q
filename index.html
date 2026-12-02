@@ -32,6 +32,7 @@
   // ===== Config =====
   var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzll3o_7wlJSffe0Q-hUEt5QTrJEgFldumEFxr2Ih_IaiFX3zm-uWQV-ujwjmE8BDdh8A/exec'; // live deployment, never change
   var PHONE_QUERY = 'view=phone&mode=mail';           // view the iPhone opens
+  var DESKTOP_QUERY = 'view=desktop';                 // view the Mac opens
   var WORKER_URL = 'https://tidepool-relay.chorylab.workers.dev';                  // push relay, filled in by tidepool-relay/setup.sh
   var VAPID_PUBLIC_KEY = 'BGhIk-J-XHKQeSZnNbRx7cLINmpjE8WhY0AlRhRE_RtBiPQtgwXtEeeq450yt7TGDplu_4G9XPpZo5qxOQrg8tw';      // public signing key, filled in by tidepool-relay/setup.sh
   var LS_SECRET = 'superemma-push-secret';            // localStorage key for the shared secret (entered once per device)
@@ -115,7 +116,7 @@
 
   function openSuperEmma_() {
     var url = IS_IPHONE ? EXEC_URL + '?' + PHONE_QUERY + (THREAD ? '&thread=' + encodeURIComponent(THREAD) : '')
-                        : EXEC_URL + (THREAD ? '?thread=' + encodeURIComponent(THREAD) : '');
+                        : EXEC_URL + '?' + DESKTOP_QUERY + (THREAD ? '&thread=' + encodeURIComponent(THREAD) : '');
     console.log('shell: opening ' + url + (IS_IPHONE && IPHONE_MODE === 'A' ? ' in the frame' : '')); // debug
     if (IS_IPHONE && IPHONE_MODE === 'A') {
       $('panel').style.display = 'none';
