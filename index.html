@@ -12,44 +12,186 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#1a73e8">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
-  html, body { margin: 0; height: 100%; font-family: -apple-system, Arial, sans-serif; background: #fff; color: #202124; }
-  #panel { padding: calc(env(safe-area-inset-top) + 32px) 24px 24px; text-align: center; }
-  h1 { font-size: 20px; margin: 0 0 8px; }
-  p { color: #5f6368; font-size: 14px; margin: 0 0 24px; }
-  button { display: block; width: 100%; max-width: 320px; margin: 12px auto; padding: 14px; font-size: 16px; border: 0; border-radius: 10px; background: #1a73e8; color: #fff; }
-  #frame { display: none; position: fixed; top: env(safe-area-inset-top); left: 0; right: 0; bottom: env(safe-area-inset-bottom); width: 100%; height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border: 0; }
+  html, body { margin: 0; font-family: -apple-system, Arial, sans-serif; background: #fff; color: #202124; }
+  #panel { display: none; max-width: 360px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 32px) 24px 24px; text-align: center; }
+  img.logo { width: 72px; height: 72px; border-radius: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+  h1 { font-size: 20px; margin: 12px 0 4px; }
+  .muted { color: #5f6368; font-size: 14px; margin: 4px 0 16px; }
+  .row { margin: 14px 0; }
+  input { width: 100%; box-sizing: border-box; padding: 12px; font-size: 16px; border: 1px solid #dadce0; border-radius: 8px; }
+  button { display: block; width: 100%; margin: 10px 0; padding: 13px; font-size: 16px; border: 0; border-radius: 10px; background: #1a73e8; color: #fff; }
+  button.plain { background: #f1f3f4; color: #1a73e8; }
+  #status { font-size: 14px; line-height: 1.5; text-align: left; background: #f8f9fa; border-radius: 8px; padding: 10px 12px; }
+  #wait { display: none; color: #5f6368; text-align: center; margin-top: 40vh; }
 </style>
 <script>
   // ===== Config =====
   var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzll3o_7wlJSffe0Q-hUEt5QTrJEgFldumEFxr2Ih_IaiFX3zm-uWQV-ujwjmE8BDdh8A/exec'; // live deployment, never change
-  var PHONE_QUERY = 'view=phone&mode=mail'; // same view the current launcher opens on the phone
+  var PHONE_QUERY = 'view=phone&mode=mail';           // view the iPhone opens
+  var WORKER_URL = 'https://tidepool-relay.chorylab.workers.dev';                  // push relay, filled in by tidepool-relay/setup.sh
+  var VAPID_PUBLIC_KEY = 'BGhIk-J-XHKQeSZnNbRx7cLINmpjE8WhY0AlRhRE_RtBiPQtgwXtEeeq450yt7TGDplu_4G9XPpZo5qxOQrg8tw';      // public signing key, filled in by tidepool-relay/setup.sh
+  var LS_SECRET = 'superemma-push-secret';            // localStorage key for the shared secret (entered once per device)
+  var LS_ENDPOINT = 'superemma-push-endpoint';        // localStorage key for the last subscription sent to the relay
+  var SETUP_PARAM = 'setup';                          // ?setup always shows this panel
+  var NET_TIMEOUT_MS = 2000;                          // longest wait for the relay before opening SuperEmma anyway
 </script>
 </head>
 <body>
+<div id="wait">Opening SuperEmma...</div>
 <div id="panel">
-  <h1>SuperEmma Phase 0 test</h1>
-  <p id="mode"></p>
-  <button id="modeA">Mode A (frame)</button>
-  <button id="modeB">Mode B (forward)</button>
+  <img class="logo" src="apple-touch-icon.png" alt="">
+  <h1>SuperEmma notifications</h1>
+  <div class="muted" id="deviceLine"></div>
+  <div class="row" id="secretRow">
+    <input id="secretIn" type="password" autocomplete="off" placeholder="Paste the shared secret">
+    <button id="saveSecret">Save secret</button>
+  </div>
+  <button id="enableNotif">Enable notifications</button>
+  <button id="testNotif">Send test notification</button>
+  <div class="row" id="status"></div>
+  <button class="plain" id="openApp">Open SuperEmma</button>
+  <button class="plain" id="forgetSecret">Change secret</button>
 </div>
-<iframe id="frame" allow="clipboard-write; microphone"></iframe>
 <script>
-  var standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; // true when opened from the Home Screen icon
-  document.getElementById('mode').textContent = standalone ? 'Opened as Home Screen app' : 'Opened in Safari (add to Home Screen first)';
-  console.log('push-test: standalone=' + standalone); // debug
-  document.getElementById('modeA').onclick = function () {
-    console.log('push-test: Mode A'); // debug
-    var f = document.getElementById('frame');
-    f.src = EXEC_URL + '?' + PHONE_QUERY;
-    f.style.display = 'block';
-    document.getElementById('panel').style.display = 'none';
+  var IS_IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  var DEVICE = IS_IPHONE ? 'iphone' : 'mac';                                          // device name the relay stores this subscription under
+  var STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; // opened from the Home Screen icon
+  var params = new URLSearchParams(location.search);
+  var THREAD = params.get('thread') || '';                                           // set when a notification was tapped
+  var HAS_PUSH = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+  var swReady = HAS_PUSH ? navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }) : null;
+  console.log('shell: device=' + DEVICE + ' standalone=' + STANDALONE + ' push=' + HAS_PUSH + ' thread=' + THREAD); // debug
+
+  function secret_() { try { return localStorage.getItem(LS_SECRET) || ''; } catch (e) { return ''; } }
+  function lsSet_(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
+  function $(id) { return document.getElementById(id); }
+  function withTimeout_(p, ms) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timed out')); }, ms); })]); }
+
+  function relay_(method, path, body) {
+    return fetch(WORKER_URL + path, {
+      method: method,
+      headers: { 'Content-Type': 'application/json', 'X-SuperEmma-Secret': secret_() },
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
+  }
+
+  function keyBytes_(b64u) {
+    var s = atob(b64u.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64u.length + 3) % 4));
+    return Uint8Array.from(s, function (c) { return c.charCodeAt(0); });
+  }
+  function sameKey_(buf, b64u) {
+    if (!buf) return false;
+    var a = new Uint8Array(buf), b = keyBytes_(b64u);
+    return a.length === b.length && a.every(function (x, i) { return x === b[i]; });
+  }
+
+  // Makes sure this device has a push subscription and the relay has the current one.
+  function ensureSubscribed_() {
+    return swReady.then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (sub) {
+        if (sub && !sameKey_(sub.options && sub.options.applicationServerKey, VAPID_PUBLIC_KEY)) {
+          console.log('shell: subscription has an old key, renewing'); // debug
+          return sub.unsubscribe().then(function () { return null; });
+        }
+        return sub;
+      }).then(function (sub) {
+        return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes_(VAPID_PUBLIC_KEY) });
+      });
+    }).then(function (sub) {
+      var j = sub.toJSON();
+      if (localStorage.getItem(LS_ENDPOINT) === j.endpoint) { console.log('shell: relay already has this subscription'); return j; } // debug
+      console.log('shell: sending subscription to relay'); // debug
+      return relay_('POST', '/subscription', { device: DEVICE, subscription: j }).then(function () { lsSet_(LS_ENDPOINT, j.endpoint); return j; });
+    });
+  }
+
+  function openSuperEmma_() {
+    var url = IS_IPHONE ? EXEC_URL + '?' + PHONE_QUERY + (THREAD ? '&thread=' + encodeURIComponent(THREAD) : '')
+                        : EXEC_URL + (THREAD ? '?thread=' + encodeURIComponent(THREAD) : '');
+    console.log('shell: opening ' + url); // debug
+    location.replace(url);
+  }
+
+  // iPhone: refresh the badge from the relay's stored count before opening SuperEmma.
+  function refreshBadge_() {
+    if (!IS_IPHONE || !('setAppBadge' in navigator)) return Promise.resolve();
+    return withTimeout_(relay_('GET', '/count'), NET_TIMEOUT_MS).then(function (j) {
+      console.log('shell: badge ' + j.count); // debug
+      return j.count > 0 ? navigator.setAppBadge(j.count) : navigator.clearAppBadge();
+    }).catch(function (err) { console.log('shell: badge refresh failed ' + err); }); // debug
+  }
+
+  function render_(msg) {
+    var perm = HAS_PUSH ? Notification.permission : 'unsupported';
+    var hasSecret = !!secret_();
+    $('deviceLine').textContent = IS_IPHONE ? (STANDALONE ? 'iPhone Home Screen app' : 'iPhone Safari') : 'This Mac (Chrome)';
+    $('secretRow').style.display = hasSecret ? 'none' : 'block';
+    $('forgetSecret').style.display = hasSecret ? 'block' : 'none';
+    $('enableNotif').style.display = (HAS_PUSH && hasSecret && perm === 'default') ? 'block' : 'none'; // the browser asks only once
+    $('testNotif').style.display = (HAS_PUSH && hasSecret && perm === 'granted') ? 'block' : 'none';
+    var lines = [];
+    if (IS_IPHONE && !STANDALONE) lines.push('Add this page to your Home Screen (Share, then Add to Home Screen), then open it from the icon to turn on notifications.');
+    else if (!HAS_PUSH) lines.push('This browser cannot receive notifications.');
+    else if (!hasSecret) lines.push('Paste the shared secret first.');
+    else lines.push('Notifications: ' + (perm === 'granted' ? 'on' : perm === 'denied' ? 'blocked. Allow them in the browser site settings, then reload.' : 'not turned on yet'));
+    if (msg) lines.push(msg);
+    $('status').innerHTML = lines.map(function (l) { return '<div>' + l.replace(/</g, '&lt;') + '</div>'; }).join('');
+  }
+
+  function showDevices_() {
+    if (!secret_()) return;
+    relay_('GET', '/devices').then(function (j) {
+      var d = j.devices || {};
+      render_('Registered: iPhone ' + (d.iphone && d.iphone.live ? 'yes' : 'no') + ', Mac ' + (d.mac && d.mac.live ? 'yes' : 'no') + '. Badge count ' + j.count + '.');
+    }).catch(function (err) { render_('Relay check failed: ' + err.message); });
+  }
+
+  function showPanel_(msg) {
+    $('wait').style.display = 'none';
+    $('panel').style.display = 'block';
+    render_(msg);
+    showDevices_();
+  }
+
+  $('saveSecret').onclick = function () {
+    var v = $('secretIn').value.trim();
+    if (!v) return;
+    lsSet_(LS_SECRET, v);
+    relay_('GET', '/devices').then(function () { console.log('shell: secret accepted'); showPanel_('Secret saved.'); }) // debug
+      .catch(function (err) { lsSet_(LS_SECRET, ''); showPanel_('That secret was not accepted (' + err.message + ').'); });
   };
-  document.getElementById('modeB').onclick = function () {
-    console.log('push-test: Mode B'); // debug
-    location.replace(EXEC_URL + '?' + PHONE_QUERY);
+  $('forgetSecret').onclick = function () { lsSet_(LS_SECRET, ''); lsSet_(LS_ENDPOINT, ''); showPanel_(''); };
+  $('enableNotif').onclick = function () {
+    Notification.requestPermission().then(function (p) { // must run directly from this tap or click
+      console.log('shell: permission ' + p); // debug
+      if (p !== 'granted') return showPanel_('');
+      render_('Registering this device...');
+      return ensureSubscribed_().then(function () { showPanel_('This device is registered.'); });
+    }).catch(function (err) { showPanel_('Registration failed: ' + err.message); });
   };
+  $('testNotif').onclick = function () {
+    render_('Sending...');
+    ensureSubscribed_().then(function () {
+      return relay_('POST', '/send', { payload: { title: 'SuperEmma test', body: 'Notifications work. Tap or click to open SuperEmma.', threadId: '' }, devices: [DEVICE] });
+    }).then(function (j) {
+      var r = (j.results || {})[DEVICE] || {};
+      showPanel_(r.sent ? 'Test sent. It should appear within a few seconds.' : 'Test not sent: ' + (r.reason || r.detail || ('status ' + r.status)));
+    }).catch(function (err) { showPanel_('Test failed: ' + err.message); });
+  };
+  $('openApp').onclick = openSuperEmma_;
+
+  // On open: once this device is fully set up, refresh the subscription and badge and go straight to SuperEmma.
+  var ready = HAS_PUSH && Notification.permission === 'granted' && !!secret_() && (!IS_IPHONE || STANDALONE);
+  if (ready && !params.has(SETUP_PARAM)) {
+    $('wait').style.display = 'block';
+    Promise.all([withTimeout_(ensureSubscribed_(), NET_TIMEOUT_MS).catch(function (err) { console.log('shell: subscription check failed ' + err); }), refreshBadge_()]) // debug
+      .then(openSuperEmma_);
+  } else {
+    showPanel_('');
+  }
 </script>
 </body>
 </html>
