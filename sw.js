@@ -1,7 +1,6 @@
 // SuperEmma shell service worker: shows pushed notifications, sets the badge, and opens SuperEmma on click.
 // ===== Config =====
 var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzll3o_7wlJSffe0Q-hUEt5QTrJEgFldumEFxr2Ih_IaiFX3zm-uWQV-ujwjmE8BDdh8A/exec'; // live deployment, never change
-var NOTIF_TAG = 'superemma-mail';   // one tag, so a newer notification replaces the older one
 var NOTIF_ICON = 'icon-192.png';    // relative to this file
 var IS_IPHONE = /iPhone|iPad|iPod/.test(self.navigator.userAgent); // iPhone opens the shell app, the Mac opens /exec in a tab
 
@@ -13,8 +12,9 @@ self.addEventListener('push', function (e) {
   try { data = e.data ? e.data.json() : {}; } catch (err) { data = { body: e.data ? e.data.text() : '' }; } // plain text fallback
   console.log('sw: push ' + JSON.stringify(data)); // debug
   var shown = self.registration.showNotification(data.title || 'SuperEmma', {
-    body: data.body || '', icon: NOTIF_ICON, tag: NOTIF_TAG, renotify: true, data: { threadId: data.threadId || '' }
-  }); // Safari requires a visible notification for every push
+    body: data.body || '', icon: NOTIF_ICON, data: { threadId: data.threadId || '' }
+  }).then(function () { console.log('sw: notification shown'); }) // debug
+    .catch(function (err) { console.log('sw: showNotification failed ' + err); }); // no tag, so macOS shows a new banner each time instead of silently replacing the last one
   e.waitUntil(Promise.all([shown, setBadge_(data.count)]));
 });
 
