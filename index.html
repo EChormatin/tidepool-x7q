@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SuperEmma</title>
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<meta name="googlebot" content="noindex, nofollow, noarchive, noimageindex">
+<meta name="apple-mobile-web-app-title" content="SuperEmma">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#1a73e8">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  html, body { margin: 0; height: 100%; font-family: -apple-system, Arial, sans-serif; background: #fff; color: #202124; }
+  #panel { padding: calc(env(safe-area-inset-top) + 32px) 24px 24px; text-align: center; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p { color: #5f6368; font-size: 14px; margin: 0 0 24px; }
+  button { display: block; width: 100%; max-width: 320px; margin: 12px auto; padding: 14px; font-size: 16px; border: 0; border-radius: 10px; background: #1a73e8; color: #fff; }
+  #frame { display: none; position: fixed; top: env(safe-area-inset-top); left: 0; right: 0; bottom: env(safe-area-inset-bottom); width: 100%; height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border: 0; }
+</style>
+<script>
+  // ===== Config =====
+  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzll3o_7wlJSffe0Q-hUEt5QTrJEgFldumEFxr2Ih_IaiFX3zm-uWQV-ujwjmE8BDdh8A/exec'; // live deployment, never change
+  var PHONE_QUERY = 'view=phone&mode=mail'; // same view the current launcher opens on the phone
+</script>
+</head>
+<body>
+<div id="panel">
+  <h1>SuperEmma Phase 0 test</h1>
+  <p id="mode"></p>
+  <button id="modeA">Mode A (frame)</button>
+  <button id="modeB">Mode B (forward)</button>
+</div>
+<iframe id="frame" allow="clipboard-write; microphone"></iframe>
+<script>
+  var standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; // true when opened from the Home Screen icon
+  document.getElementById('mode').textContent = standalone ? 'Opened as Home Screen app' : 'Opened in Safari (add to Home Screen first)';
+  console.log('push-test: standalone=' + standalone); // debug
+  document.getElementById('modeA').onclick = function () {
+    console.log('push-test: Mode A'); // debug
+    var f = document.getElementById('frame');
+    f.src = EXEC_URL + '?' + PHONE_QUERY;
+    f.style.display = 'block';
+    document.getElementById('panel').style.display = 'none';
+  };
+  document.getElementById('modeB').onclick = function () {
+    console.log('push-test: Mode B'); // debug
+    location.replace(EXEC_URL + '?' + PHONE_QUERY);
+  };
+</script>
+</body>
+</html>
