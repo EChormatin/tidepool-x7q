@@ -12,10 +12,16 @@ self.addEventListener('push', function (e) {
   var data = {};
   try { data = e.data ? e.data.json() : {}; } catch (err) { data = { body: e.data ? e.data.text() : '' }; } // plain text fallback
   console.log('sw: push ' + JSON.stringify(data)); // debug
-  var shown = self.registration.showNotification(data.title || 'SuperEmma', {
-    body: data.body || '', icon: NOTIF_ICON, data: { threadId: data.threadId || '' }
-  }).then(function () { console.log('sw: notification shown'); }) // debug
-    .catch(function (err) { console.log('sw: showNotification failed ' + err); }); // no tag, so macOS shows a new banner each time instead of silently replacing the last one
+  var title = data.title || 'SuperEmma';
+  var opts = { body: data.body || '', icon: data.icon || NOTIF_ICON, data: { threadId: data.threadId || '' } };   // data.icon: the sender's face from the relay (2026-12-07); the Mac shows it at the right of the banner, iPhone ignores it
+  var shown = self.registration.showNotification(title, opts)
+    .then(function () { console.log('sw: notification shown' + (data.icon ? ' with face' : '')); }) // debug
+    .catch(function (err) {
+      console.log('sw: showNotification failed ' + err + (data.icon ? ', trying again without the face' : '')); // debug
+      if (!data.icon) return;
+      opts.icon = NOTIF_ICON;
+      return self.registration.showNotification(title, opts).catch(function (e2) { console.log('sw: showNotification failed again ' + e2); }); // debug
+    }); // no tag, so macOS shows a new banner each time instead of silently replacing the last one
   e.waitUntil(Promise.all([shown, setBadge_(data.count)]));
 });
 
