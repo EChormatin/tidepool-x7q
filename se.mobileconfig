@@ -350,13 +350,13 @@
 			<key>PayloadType</key>
 			<string>com.apple.webClip.managed</string>
 			<key>PayloadUUID</key>
-			<string>74F928BE-80A8-47A6-8E9B-EF8BD3BBC7C9</string>
+			<string>4DD2B477-A940-442F-ABEA-3340B2A7BC0B</string>
 			<key>PayloadVersion</key>
 			<integer>1</integer>
 			<key>Precomposed</key>
 			<true/>
 			<key>URL</key>
-			<string>https://echormatin.github.io/tidepool-x7q/</string>
+			<string>https://chorylab.com/tidepool-x7q/</string>
 		</dict>
 	</array>
 	<key>PayloadDescription</key>
@@ -372,7 +372,7 @@
 	<key>PayloadType</key>
 	<string>Configuration</string>
 	<key>PayloadUUID</key>
-	<string>571EF8DE-CDD3-4418-BE5C-DF0D648CAE00</string>
+	<string>21B99FA5-2A32-4244-9E8A-738607AFB6C0</string>
 	<key>PayloadVersion</key>
 	<integer>1</integer>
 </dict>
