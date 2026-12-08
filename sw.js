@@ -2,6 +2,7 @@
 // ===== Config =====
 var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzll3o_7wlJSffe0Q-hUEt5QTrJEgFldumEFxr2Ih_IaiFX3zm-uWQV-ujwjmE8BDdh8A/exec'; // live deployment, never change
 var NOTIF_ICON = 'icon-192.png';    // relative to this file
+var DRAFT_ICON = 'draft-192.png';   // purple page and pencil, shown on draft alerts (payload.kind 'draft', 2026-12-08)
 var DESKTOP_QUERY = 'view=desktop'; // the Mac opens SuperEmma's desktop view directly (its own phone-to-desktop redirect does not run in a tab opened from a notification)
 var IS_IPHONE = /iPhone|iPad|iPod/.test(self.navigator.userAgent); // iPhone opens the shell app, the Mac opens /exec in a tab
 
@@ -14,7 +15,7 @@ self.addEventListener('push', function (e) {
   console.log('sw: push ' + JSON.stringify(data)); // debug
   if (data.web_push === 8030) { console.log('sw: declarative push, leaving it to the system'); return; } // iPhone (2026-12-08): iOS shows it, sets the badge and opens the app on a tap
   var title = data.title || 'SuperEmma';
-  var opts = { body: data.body || '', icon: data.icon || NOTIF_ICON, data: { threadId: data.threadId || '' } };   // data.icon: the sender's face from the relay (2026-12-07); the Mac shows it at the right of the banner, iPhone ignores it
+  var opts = { body: data.body || '', icon: data.icon || (data.kind === 'draft' ? DRAFT_ICON : NOTIF_ICON), data: { threadId: data.threadId || '' } };   // data.icon: the sender's face from the relay (2026-12-07); the Mac shows it at the right of the banner, iPhone ignores it
   var shown = self.registration.showNotification(title, opts)
     .then(function () { console.log('sw: notification shown' + (data.icon ? ' with face' : '')); }) // debug
     .catch(function (err) {
