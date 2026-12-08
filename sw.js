@@ -12,6 +12,7 @@ self.addEventListener('push', function (e) {
   var data = {};
   try { data = e.data ? e.data.json() : {}; } catch (err) { data = { body: e.data ? e.data.text() : '' }; } // plain text fallback
   console.log('sw: push ' + JSON.stringify(data)); // debug
+  if (data.web_push === 8030) { console.log('sw: declarative push, leaving it to the system'); return; } // iPhone (2026-12-08): iOS shows it, sets the badge and opens the app on a tap
   var title = data.title || 'SuperEmma';
   var opts = { body: data.body || '', icon: data.icon || NOTIF_ICON, data: { threadId: data.threadId || '' } };   // data.icon: the sender's face from the relay (2026-12-07); the Mac shows it at the right of the banner, iPhone ignores it
   var shown = self.registration.showNotification(title, opts)
