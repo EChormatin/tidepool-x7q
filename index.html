@@ -144,7 +144,7 @@
     $('deviceLine').textContent = IS_IPHONE ? (STANDALONE ? 'iPhone Home Screen app' : 'iPhone Safari') : 'This Mac (Chrome)';
     $('secretRow').style.display = hasSecret ? 'none' : 'block';
     $('forgetSecret').style.display = hasSecret ? 'block' : 'none';
-    $('enableNotif').style.display = (HAS_PUSH && hasSecret && perm === 'default') ? 'block' : 'none'; // the browser asks only once
+    $('enableNotif').style.display = (HAS_PUSH && hasSecret && (perm === 'default' || (IS_IPHONE && perm === 'denied'))) ? 'block' : 'none'; // the browser asks only once; iPhone also gets the button when blocked, to try asking anyway (profile icon test, 2026-12-08)
     $('testNotif').style.display = (HAS_PUSH && hasSecret && perm === 'granted') ? 'block' : 'none';
     $('localNotif').style.display = (HAS_PUSH && perm === 'granted') ? 'block' : 'none'; // checks display only, skipping push delivery
     var lines = [];
@@ -183,7 +183,7 @@
   $('enableNotif').onclick = function () {
     Notification.requestPermission().then(function (p) { // must run directly from this tap or click
       console.log('shell: permission ' + p); // debug
-      if (p !== 'granted') return showPanel_('');
+      if (p !== 'granted') return showPanel_('The iPhone answered: ' + p + '.');
       render_('Registering this device...');
       return ensureSubscribed_().then(function () { showPanel_('This device is registered.'); });
     }).catch(function (err) { showPanel_('Registration failed: ' + err.message); });
