@@ -152,6 +152,7 @@
     else if (!HAS_PUSH) lines.push('This browser cannot receive notifications.');
     else if (!hasSecret) lines.push('Paste the shared secret first.');
     else lines.push('Notifications: ' + (perm === 'granted' ? 'on' : perm === 'denied' ? 'blocked. Allow them in the browser site settings, then reload.' : 'not turned on yet'));
+    lines.push('Check: full screen ' + (STANDALONE ? 'yes' : 'no') + ', push ' + (HAS_PUSH ? 'yes' : 'no') + ', badge ' + (('setAppBadge' in navigator) ? 'yes' : 'no') + '.'); // shows what this icon can do (profile icon test, 2026-12-08)
     if (msg) lines = lines.concat(String(msg).split('\n'));
     $('status').innerHTML = lines.map(function (l) { return '<div>' + l.replace(/</g, '&lt;') + '</div>'; }).join('');
   }
