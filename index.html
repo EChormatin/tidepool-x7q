@@ -32,6 +32,7 @@
   // ===== Config =====
   var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzll3o_7wlJSffe0Q-hUEt5QTrJEgFldumEFxr2Ih_IaiFX3zm-uWQV-ujwjmE8BDdh8A/exec'; // live deployment, never change
   var PHONE_QUERY = 'view=phone&mode=mail';           // view the iPhone opens
+  var IPAD_QUERY = 'view=ipad&mode=mail';             // view the iPad opens (split view, 2026-12-08)
   var DESKTOP_QUERY = 'view=desktop';                 // view the Mac opens
   var WORKER_URL = 'https://tidepool-relay.chorylab.workers.dev';                  // push relay, filled in by tidepool-relay/setup.sh
   var VAPID_PUBLIC_KEY = 'BGhIk-J-XHKQeSZnNbRx7cLINmpjE8WhY0AlRhRE_RtBiPQtgwXtEeeq450yt7TGDplu_4G9XPpZo5qxOQrg8tw';      // public signing key, filled in by tidepool-relay/setup.sh
@@ -62,8 +63,10 @@
   <button class="plain" id="forgetSecret">Change secret</button>
 </div>
 <script>
-  var IS_IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent);
-  var DEVICE = IS_IPHONE ? 'iphone' : 'mac';                                          // device name the relay stores this subscription under
+  var IS_IPAD = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPadOS can report itself as a Mac, so a touch screen tells the two apart
+  var IS_IPHONE = /iPhone|iPod/.test(navigator.userAgent) || IS_IPAD;                // true on the iPhone and the iPad: both are Home Screen apps
+  var DEVICE = IS_IPAD ? 'ipad' : IS_IPHONE ? 'iphone' : 'mac';                       // device name the relay stores this subscription under
+  var DEVICE_LABEL = IS_IPAD ? 'iPad' : 'iPhone';                                     // name shown on the setup panel
   var STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; // opened from the Home Screen icon
   var params = new URLSearchParams(location.search);
   var THREAD = params.get('thread') || '';                                           // set when a notification was tapped
@@ -115,7 +118,7 @@
   }
 
   function openSuperEmma_() {
-    var url = IS_IPHONE ? EXEC_URL + '?' + PHONE_QUERY + (THREAD ? '&thread=' + encodeURIComponent(THREAD) : '')
+    var url = IS_IPHONE ? EXEC_URL + '?' + (IS_IPAD ? IPAD_QUERY : PHONE_QUERY) + (THREAD ? '&thread=' + encodeURIComponent(THREAD) : '')
                         : EXEC_URL + '?' + DESKTOP_QUERY + (THREAD ? '&thread=' + encodeURIComponent(THREAD) : '');
     console.log('shell: opening ' + url + (IS_IPHONE && IPHONE_MODE === 'A' ? ' in the frame' : '')); // debug
     if (IS_IPHONE && IPHONE_MODE === 'A') {
@@ -141,7 +144,7 @@
   function render_(msg) {
     var perm = HAS_PUSH ? Notification.permission : 'unsupported';
     var hasSecret = !!secret_();
-    $('deviceLine').textContent = IS_IPHONE ? (STANDALONE ? 'iPhone Home Screen app' : 'iPhone Safari') : 'This Mac (Chrome)';
+    $('deviceLine').textContent = IS_IPHONE ? DEVICE_LABEL + (STANDALONE ? ' Home Screen app' : ' Safari') : 'This Mac (Chrome)';
     $('secretRow').style.display = hasSecret ? 'none' : 'block';
     $('forgetSecret').style.display = hasSecret ? 'block' : 'none';
     $('enableNotif').style.display = (HAS_PUSH && hasSecret && (perm === 'default' || (IS_IPHONE && perm === 'denied'))) ? 'block' : 'none'; // the browser asks only once; iPhone also gets the button when blocked, to try asking anyway (profile icon test, 2026-12-08)
@@ -161,7 +164,7 @@
     if (!secret_()) return;
     relay_('GET', '/devices').then(function (j) {
       var d = j.devices || {};
-      render_((msg ? msg + '\n' : '') + 'Registered: iPhone ' + (d.iphone && d.iphone.live ? 'yes' : 'no') + ', Mac ' + (d.mac && d.mac.live ? 'yes' : 'no') + '. Badge count ' + j.count + '.'); // keeps the last result visible
+      render_((msg ? msg + '\n' : '') + 'Registered: iPhone ' + (d.iphone && d.iphone.live ? 'yes' : 'no') + ', iPad ' + (d.ipad && d.ipad.live ? 'yes' : 'no') + ', Mac ' + (d.mac && d.mac.live ? 'yes' : 'no') + '. Badge count ' + j.count + '.'); // keeps the last result visible
     }).catch(function (err) { render_((msg ? msg + '\n' : '') + 'Relay check failed: ' + err.message); });
   }
 
@@ -183,7 +186,7 @@
   $('enableNotif').onclick = function () {
     Notification.requestPermission().then(function (p) { // must run directly from this tap or click
       console.log('shell: permission ' + p); // debug
-      if (p !== 'granted') return showPanel_('The iPhone answered: ' + p + '.');
+      if (p !== 'granted') return showPanel_('The ' + DEVICE_LABEL + ' answered: ' + p + '.');
       render_('Registering this device...');
       return ensureSubscribed_().then(function () { showPanel_('This device is registered.'); });
     }).catch(function (err) { showPanel_('Registration failed: ' + err.message); });
