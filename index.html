@@ -132,9 +132,9 @@
     location.replace(url);
   }
 
-  // iPhone: refresh the badge from the relay's stored count before opening SuperEmma.
+  // iPhone, iPad and Mac: refresh the badge from the relay's stored count before opening SuperEmma (SuperEmma keeps that count current, 2026-12-08; the Mac was left out before).
   function refreshBadge_() {
-    if (!IS_IPHONE || !('setAppBadge' in navigator)) return Promise.resolve();
+    if (!('setAppBadge' in navigator)) return Promise.resolve();
     return withTimeout_(relay_('GET', '/count'), NET_TIMEOUT_MS).then(function (j) {
       console.log('shell: badge ' + j.count); // debug
       return j.count > 0 ? navigator.setAppBadge(j.count) : navigator.clearAppBadge();
