@@ -27,6 +27,17 @@ self.addEventListener('push', function (e) {
   e.waitUntil(Promise.all([shown, setBadge_(data.count)]));
 });
 
+// SuperEmma's hidden badge frame (badge.html, 2026-12-09) sends the unread count while the app is open; the answer goes back on the message port.
+self.addEventListener('message', function (e) {
+  var d = e.data || {};
+  if (d.type !== 'superemma-badge') return;
+  var port = e.ports && e.ports[0];
+  var answer = function (msg) { console.log('sw: badge message, ' + msg); if (port) port.postMessage(msg); }; // debug
+  if (!('setAppBadge' in self.navigator)) { answer('has no badge support'); return; }
+  var n = Math.max(0, Math.floor(Number(d.count) || 0));
+  e.waitUntil((n > 0 ? self.navigator.setAppBadge(n) : self.navigator.clearAppBadge()).then(function () { answer('set ' + n); }, function (err) { answer('refused (' + err.name + ')'); }));
+});
+
 function setBadge_(count) {
   if (count === undefined || count === null || !('setAppBadge' in self.navigator)) return Promise.resolve(); // no count sent, or no badge support
   var n = Number(count) || 0;

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<title>badge</title>
+</head>
+<body>
+<script>
+  // Hidden frame SuperEmma loads inside its own page (MailTabs.html mtIconBadge_, 2026-12-09) so the icon number can follow what is unread while the app is open.
+  // This page is on the icon's own site, so it hands the number to the service worker (sw.js), which sets the icon badge. Untested route: the result goes back to SuperEmma's log.
+  // ===== Config =====
+  var COUNT_PARAM = 'n';                               // ?n=<unread count>
+  var RESULT_TYPE = 'superemma-badge-result';          // message type sent back to SuperEmma
+  var PARENT_HOST_RE = /\.googleusercontent\.com$/;    // only SuperEmma's frame gets the result
+  var WORKER_WAIT_MS = 8000;                           // longest wait for the service worker's answer
+
+  var n = Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get(COUNT_PARAM)) || 0));
+  var parentOrigin = '';
+  try { parentOrigin = (location.ancestorOrigins && location.ancestorOrigins[0]) || new URL(document.referrer).origin; } catch (e) {}
+  function report_(msg) {
+    console.log('badge frame: ' + msg); // debug
+    try { if (parentOrigin && PARENT_HOST_RE.test(new URL(parentOrigin).hostname)) parent.postMessage({ type: RESULT_TYPE, count: n, msg: msg }, parentOrigin); } catch (e) {}
+  }
+  console.log('badge frame: count ' + n + ', parent ' + parentOrigin); // debug
+
+  if ('setAppBadge' in navigator) {                   // direct try; browsers refuse this inside another site's page, the worker below is the main route
+    (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).then(function () { report_('page set ' + n); }, function (err) { report_('page refused (' + err.name + ')'); });
+  } else report_('page has no badge support');
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
+      var ch = new MessageChannel();
+      var t = setTimeout(function () { report_('worker did not answer'); }, WORKER_WAIT_MS);
+      ch.port1.onmessage = function (ev) { clearTimeout(t); report_('worker ' + ev.data); };
+      reg.active.postMessage({ type: 'superemma-badge', count: n }, [ch.port2]);
+    }).catch(function (err) { report_('worker failed (' + (err.name || err) + ')'); });
+  } else report_('no service worker here');
+</script>
+</body>
+</html>
