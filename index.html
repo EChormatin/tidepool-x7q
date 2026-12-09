@@ -71,7 +71,7 @@
   var params = new URLSearchParams(location.search);
   var THREAD = params.get('thread') || '';                                           // set when a notification was tapped
   var HAS_PUSH = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
-  var swReady = HAS_PUSH ? navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }) : null;
+  var swReady = HAS_PUSH ? navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update(); } catch (e) { console.log('sw update failed ' + e); } return navigator.serviceWorker.ready; }) : null;
   console.log('shell: device=' + DEVICE + ' standalone=' + STANDALONE + ' push=' + HAS_PUSH + ' thread=' + THREAD); // debug
 
   function secret_() { try { return localStorage.getItem(LS_SECRET) || ''; } catch (e) { return ''; } }

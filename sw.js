@@ -5,6 +5,7 @@ var NOTIF_ICON = 'icon-192.png';    // relative to this file
 var DRAFT_ICON = 'draft-192.png';   // purple page and pencil, shown on draft alerts (payload.kind 'draft', 2026-12-08)
 var DESKTOP_QUERY = 'view=desktop'; // the Mac opens SuperEmma's desktop view directly (its own phone-to-desktop redirect does not run in a tab opened from a notification)
 var IS_IPHONE = /iPhone|iPad|iPod/.test(self.navigator.userAgent); // iPhone opens the shell app, the Mac opens /exec in a tab
+var SW_VERSION = '2026-12-09b';     // logged on each push, so the console shows which worker is running
 
 self.addEventListener('install', function () { console.log('sw: install'); self.skipWaiting(); }); // debug
 self.addEventListener('activate', function (e) { console.log('sw: activate'); e.waitUntil(self.clients.claim()); }); // debug
@@ -24,7 +25,8 @@ self.addEventListener('push', function (e) {
       opts.icon = NOTIF_ICON;
       return self.registration.showNotification(title, opts).catch(function (e2) { console.log('sw: showNotification failed again ' + e2); }); // debug
     }); // no tag, so macOS shows a new banner each time instead of silently replacing the last one
-  e.waitUntil(Promise.all([shown, setBadge_(data.count)]));
+  var fresh = self.registration.update().then(function () { console.log('sw: update check done (' + SW_VERSION + ')'); }).catch(function (err) { console.log('sw: update check failed ' + err); }); // debug: the Mac rarely opens the shell page, so each push checks for a newer sw.js and the next alert uses it (2026-12-09)
+  e.waitUntil(Promise.all([shown, setBadge_(data.count), fresh]));
 });
 
 // SuperEmma's hidden badge frame (badge.html, 2026-12-09) sends the unread count while the app is open; the answer goes back on the message port.
