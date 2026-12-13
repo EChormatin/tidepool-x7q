@@ -5,7 +5,10 @@ var NOTIF_ICON = 'icon-192.png';    // relative to this file
 var DRAFT_ICON = 'draft-192.png';   // purple page and pencil, shown on draft alerts (payload.kind 'draft', 2026-12-08)
 var DESKTOP_QUERY = 'view=desktop'; // the Mac opens SuperEmma's desktop view directly (its own phone-to-desktop redirect does not run in a tab opened from a notification)
 var IS_IPHONE = /iPhone|iPad|iPod/.test(self.navigator.userAgent); // iPhone opens the shell app, the Mac opens /exec in a tab
-var SW_VERSION = '2026-12-09b';     // logged on each push, so the console shows which worker is running
+var BADGE_KIND = 'badge';           // payload.kind of a badge-only push (Push.gs pushBadgeToIcons_, 2026-12-12): set the icon number, show nothing that stays
+var BADGE_TAG = 'superemma-badge';  // tag of its notification, so it can be found and closed
+var BADGE_CLOSE_MS = [0, 600];      // waits before each pass that closes that notification (the second pass catches one that was not up yet)
+var SW_VERSION = '2026-12-12a';     // logged on each push, so the console shows which worker is running
 
 self.addEventListener('install', function () { console.log('sw: install'); self.skipWaiting(); }); // debug
 self.addEventListener('activate', function (e) { console.log('sw: activate'); e.waitUntil(self.clients.claim()); }); // debug
@@ -15,6 +18,10 @@ self.addEventListener('push', function (e) {
   try { data = e.data ? e.data.json() : {}; } catch (err) { data = { body: e.data ? e.data.text() : '' }; } // plain text fallback
   console.log('sw: push ' + JSON.stringify(data)); // debug
   if (data.web_push === 8030) { console.log('sw: declarative push, leaving it to the system'); return; } // iPhone (2026-12-08): iOS shows it, sets the badge and opens the app on a tap
+  if (data.kind === BADGE_KIND) {                      // icon number only: iOS drops the subscription after pushes that show nothing, so a silent notification is shown and closed at once
+    e.waitUntil(Promise.all([badgeOnly_(data), setBadge_(data.count), self.registration.update().catch(function (err) { console.log('sw: update check failed ' + err); })])); // debug
+    return;
+  }
   var title = data.title || 'SuperEmma';
   var opts = { body: data.body || '', icon: data.icon || (data.kind === 'draft' ? DRAFT_ICON : NOTIF_ICON), data: { threadId: data.threadId || '' } };   // data.icon: the sender's face from the relay (2026-12-07); the Mac shows it at the right of the banner, iPhone ignores it
   var shown = self.registration.showNotification(title, opts)
@@ -39,6 +46,17 @@ self.addEventListener('message', function (e) {
   var n = Math.max(0, Math.floor(Number(d.count) || 0));
   e.waitUntil((n > 0 ? self.navigator.setAppBadge(n) : self.navigator.clearAppBadge()).then(function () { answer('set ' + n); }, function (err) { answer('refused (' + err.name + ')'); }));
 });
+
+function badgeOnly_(data) {
+  var closeAll = function (ms) {
+    return new Promise(function (done) { setTimeout(done, ms); })
+      .then(function () { return self.registration.getNotifications({ tag: BADGE_TAG }); })
+      .then(function (list) { list.forEach(function (n) { n.close(); }); console.log('sw: badge-only, closed ' + list.length + ' after ' + ms + ' ms'); }); // debug
+  };
+  return self.registration.showNotification(data.title || 'SuperEmma', { body: data.body || '', icon: NOTIF_ICON, tag: BADGE_TAG, silent: true, data: { threadId: '' } })
+    .then(function () { return BADGE_CLOSE_MS.reduce(function (p, ms) { return p.then(function () { return closeAll(ms); }); }, Promise.resolve()); })
+    .catch(function (err) { console.log('sw: badge-only failed ' + err); }); // debug
+}
 
 function setBadge_(count) {
   if (count === undefined || count === null || !('setAppBadge' in self.navigator)) return Promise.resolve(); // no count sent, or no badge support
