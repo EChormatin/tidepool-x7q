@@ -8,7 +8,9 @@ var IS_IPHONE = /iPhone|iPad|iPod/.test(self.navigator.userAgent); // iPhone ope
 var BADGE_KIND = 'badge';           // payload.kind of a badge-only push (Push.gs pushBadgeToIcons_, 2026-12-12): set the icon number, show nothing that stays
 var BADGE_TAG = 'superemma-badge';  // tag of its notification, so it can be found and closed
 var BADGE_CLOSE_MS = [0, 600];      // waits before each pass that closes that notification (the second pass catches one that was not up yet)
-var SW_VERSION = '2026-12-21a';     // logged on each push, so the console shows which worker is running
+var SW_VERSION = '2026-12-21b';     // logged on each push, so the console shows which worker is running
+var CONFIG_CACHE = 'superemma-config';  // cache holding the relay address and secret from the last open (2026-12-21), so a tap can reach the relay after the worker restarts
+var CONFIG_KEY = 'relay-config.json';   // its entry name (never fetched from the site)
 
 self.addEventListener('install', function () { console.log('sw: install'); self.skipWaiting(); }); // debug
 self.addEventListener('activate', function (e) { console.log('sw: activate'); e.waitUntil(self.clients.claim()); }); // debug
@@ -42,7 +44,8 @@ self.addEventListener('message', function (e) {
   var d = e.data || {};
   if (d.type !== 'superemma-upkeep') return;
   console.log('sw: upkeep for ' + d.device + ' (' + SW_VERSION + ')'); // debug
-  e.waitUntil(upkeep_(d).catch(function (err) { console.log('sw: upkeep failed ' + err); })); // debug
+  var saveCfg = caches.open(CONFIG_CACHE).then(function (c) { return c.put(CONFIG_KEY, new Response(JSON.stringify({ worker: d.worker, secret: d.secret }))); }).catch(function (err) { console.log('sw: config not saved ' + err); }); // debug
+  e.waitUntil(Promise.all([saveCfg, upkeep_(d).catch(function (err) { console.log('sw: upkeep failed ' + err); })])); // debug
 });
 
 function upkeep_(d) {
@@ -112,5 +115,24 @@ self.addEventListener('notificationclick', function (e) {
   e.notification.close();
   var target = IS_IPHONE ? self.registration.scope + (thread ? '?thread=' + encodeURIComponent(thread) : '') // stays inside the Home Screen app, which forwards to SuperEmma
                          : EXEC_URL + '?' + DESKTOP_QUERY + (thread ? '&thread=' + encodeURIComponent(thread) : '');   // desktop view in a new Chrome tab
-  e.waitUntil(self.clients.openWindow(target));
+  if (!IS_IPHONE) { e.waitUntil(self.clients.openWindow(target)); return; }
+  // iPhone and iPad (2026-12-21): opening a page reloaded the whole app even when it was open. The thread goes to the relay instead,
+  // and iOS just brings the app forward; SuperEmma (MailTabs.html mtTapCheck_) picks it up there and opens the email in place.
+  if (!thread) { console.log('sw: no thread, just bringing the app forward'); return; } // debug
+  e.waitUntil(saveTap_(thread).then(function (ok) {
+    if (ok) return;
+    console.log('sw: tap not saved, opening the app with the thread instead'); // debug
+    return self.clients.openWindow(target);
+  }));
 });
+
+function saveTap_(thread) {
+  return caches.open(CONFIG_CACHE).then(function (c) { return c.match(CONFIG_KEY); })
+    .then(function (r) { return r ? r.json() : null; })
+    .then(function (cfg) {
+      if (!cfg || !cfg.worker || !cfg.secret) { console.log('sw: no relay config yet'); return false; } // debug
+      return fetch(cfg.worker + '/tap', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SuperEmma-Secret': cfg.secret }, body: JSON.stringify({ thread: thread }) })
+        .then(function (res) { console.log('sw: tap saved at relay, HTTP ' + res.status); return res.ok; }); // debug
+    })
+    .catch(function (err) { console.log('sw: tap save failed ' + err); return false; }); // debug
+}
