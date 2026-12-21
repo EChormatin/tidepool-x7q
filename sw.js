@@ -8,7 +8,7 @@ var IS_IPHONE = /iPhone|iPad|iPod/.test(self.navigator.userAgent); // iPhone ope
 var BADGE_KIND = 'badge';           // payload.kind of a badge-only push (Push.gs pushBadgeToIcons_, 2026-12-12): set the icon number, show nothing that stays
 var BADGE_TAG = 'superemma-badge';  // tag of its notification, so it can be found and closed
 var BADGE_CLOSE_MS = [0, 600];      // waits before each pass that closes that notification (the second pass catches one that was not up yet)
-var SW_VERSION = '2026-12-12a';     // logged on each push, so the console shows which worker is running
+var SW_VERSION = '2026-12-21a';     // logged on each push, so the console shows which worker is running
 
 self.addEventListener('install', function () { console.log('sw: install'); self.skipWaiting(); }); // debug
 self.addEventListener('activate', function (e) { console.log('sw: activate'); e.waitUntil(self.clients.claim()); }); // debug
@@ -35,6 +35,47 @@ self.addEventListener('push', function (e) {
   var fresh = self.registration.update().then(function () { console.log('sw: update check done (' + SW_VERSION + ')'); }).catch(function (err) { console.log('sw: update check failed ' + err); }); // debug: the Mac rarely opens the shell page, so each push checks for a newer sw.js and the next alert uses it (2026-12-09)
   e.waitUntil(Promise.all([shown, setBadge_(data.count), fresh]));
 });
+
+// On open, the shell page (index.html) hands the relay work here and navigates to SuperEmma at once (2026-12-21): this worker
+// outlives the page, so the subscription check and the badge refresh run while SuperEmma loads instead of before it.
+self.addEventListener('message', function (e) {
+  var d = e.data || {};
+  if (d.type !== 'superemma-upkeep') return;
+  console.log('sw: upkeep for ' + d.device + ' (' + SW_VERSION + ')'); // debug
+  e.waitUntil(upkeep_(d).catch(function (err) { console.log('sw: upkeep failed ' + err); })); // debug
+});
+
+function upkeep_(d) {
+  function relay(method, path, body) {
+    return fetch(d.worker + path, { method: method, headers: { 'Content-Type': 'application/json', 'X-SuperEmma-Secret': d.secret }, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
+  }
+  var badge = relay('GET', '/count')
+    .then(function (j) { console.log('sw: open badge ' + j.count); return setBadge_(j.count); }) // debug
+    .catch(function (err) { console.log('sw: open badge refresh failed ' + err); }); // debug
+  var sub = self.registration.pushManager.getSubscription().then(function (s) {
+    if (s && d.key && !sameKey_(s.options && s.options.applicationServerKey, d.key)) { console.log('sw: subscription has an old key, renewing'); return s.unsubscribe().then(function () { return null; }); } // debug
+    return s;
+  }).then(function (s) {
+    return s || self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes_(d.key) });
+  }).then(function (s) {
+    var j = s.toJSON();
+    if (j.endpoint === d.lastEndpoint) { console.log('sw: relay already has this subscription'); return; } // debug
+    console.log('sw: sending subscription to relay'); // debug. This worker cannot update the page's saved endpoint, so after a renewal the POST repeats on each open (a harmless upsert) until the setup panel is opened
+    return relay('POST', '/subscription', { device: d.device, subscription: j });
+  }).catch(function (err) { console.log('sw: open subscription upkeep failed ' + err); }); // debug
+  return Promise.all([badge, sub]);
+}
+
+function keyBytes_(b64u) {
+  var s = atob(b64u.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64u.length + 3) % 4));
+  return Uint8Array.from(s, function (c) { return c.charCodeAt(0); });
+}
+function sameKey_(buf, b64u) {
+  if (!buf) return false;
+  var a = new Uint8Array(buf), b = keyBytes_(b64u);
+  return a.length === b.length && a.every(function (x, i) { return x === b[i]; });
+}
 
 // SuperEmma's hidden badge frame (badge.html, 2026-12-09) sends the unread count while the app is open; the answer goes back on the message port.
 self.addEventListener('message', function (e) {

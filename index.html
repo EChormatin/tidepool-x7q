@@ -66,7 +66,7 @@
   var LS_SECRET = 'superemma-push-secret';            // localStorage key for the shared secret (entered once per device)
   var LS_ENDPOINT = 'superemma-push-endpoint';        // localStorage key for the last subscription sent to the relay
   var SETUP_PARAM = 'setup';                          // ?setup always shows this panel
-  var NET_TIMEOUT_MS = 2000;                          // longest wait for the relay before opening SuperEmma anyway
+  var SW_HANDOFF_MS = 400;                            // longest wait for the service worker before opening SuperEmma without the badge/subscription handoff
   var BADGE_POST_DELAY_MS = 3000;                     // wait for counts to settle before saving the badge count at the relay
   var IPHONE_MODE = 'B';                              // 'A' shows SuperEmma full screen in a frame inside this app; 'B' forwards to it (Safari sheet)
 </script>
@@ -188,15 +188,6 @@
     location.replace(url);
   }
 
-  // iPhone, iPad and Mac: refresh the badge from the relay's stored count before opening SuperEmma (SuperEmma keeps that count current, 2026-12-08; the Mac was left out before).
-  function refreshBadge_() {
-    if (!('setAppBadge' in navigator)) return Promise.resolve();
-    return withTimeout_(relay_('GET', '/count'), NET_TIMEOUT_MS).then(function (j) {
-      console.log('shell: badge ' + j.count); // debug
-      return j.count > 0 ? navigator.setAppBadge(j.count) : navigator.clearAppBadge();
-    }).catch(function (err) { console.log('shell: badge refresh failed ' + err); }); // debug
-  }
-
   function render_(msg) {
     var perm = HAS_PUSH ? Notification.permission : 'unsupported';
     var hasSecret = !!secret_();
@@ -280,12 +271,18 @@
     badgePostTimer = setTimeout(function () { if (secret_()) relay_('POST', '/count', { count: n }).catch(function () {}); }, BADGE_POST_DELAY_MS); // keeps the count the app shows on open current
   });
 
-  // On open: once this device is fully set up, refresh the subscription and badge and go straight to SuperEmma.
+  // On open: go straight to SuperEmma (2026-12-21: the open used to wait up to 2 s for the relay). The subscription check and the
+  // badge refresh are handed to the service worker, which outlives this page, so they run while SuperEmma loads.
   var ready = HAS_PUSH && Notification.permission === 'granted' && !!secret_() && (!IS_IPHONE || STANDALONE);
   if (ready && !params.has(SETUP_PARAM)) {
     $('wait').style.display = 'block';
-    Promise.all([withTimeout_(ensureSubscribed_(), NET_TIMEOUT_MS).catch(function (err) { console.log('shell: subscription check failed ' + err); }), refreshBadge_()]) // debug
-      .then(openSuperEmma_);
+    withTimeout_(swReady, SW_HANDOFF_MS).then(function (reg) {
+      var w = (reg && reg.active) || navigator.serviceWorker.controller;
+      if (!w) { console.log('shell: no active worker, opening without the upkeep handoff'); return; } // badge-only pushes keep the badge roughly current
+      w.postMessage({ type: 'superemma-upkeep', worker: WORKER_URL, secret: secret_(), device: DEVICE, key: VAPID_PUBLIC_KEY, lastEndpoint: localStorage.getItem(LS_ENDPOINT) || '' });
+      console.log('shell: subscription and badge handed to the service worker'); // debug
+    }).catch(function (err) { console.log('shell: worker not ready (' + err.message + '), opening without the upkeep handoff'); }) // debug
+      .then(openSuperEmma_, openSuperEmma_);
   } else {
     showPanel_('');
   }
