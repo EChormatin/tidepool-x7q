@@ -8,7 +8,7 @@ var IS_IPHONE = /iPhone|iPad|iPod/.test(self.navigator.userAgent); // iPhone ope
 var BADGE_KIND = 'badge';           // payload.kind of a badge-only push (Push.gs pushBadgeToIcons_, 2026-12-12): set the icon number, show nothing that stays
 var BADGE_TAG = 'superemma-badge';  // tag of its notification, so it can be found and closed
 var BADGE_CLOSE_MS = [0, 600];      // waits before each pass that closes that notification (the second pass catches one that was not up yet)
-var SW_VERSION = '2026-12-21b';     // logged on each push, so the console shows which worker is running
+var SW_VERSION = '2026-12-29a';     // logged on each push, so the console shows which worker is running
 var CONFIG_CACHE = 'superemma-config';  // cache holding the relay address and secret from the last open (2026-12-21), so a tap can reach the relay after the worker restarts
 var CONFIG_KEY = 'relay-config.json';   // its entry name (never fetched from the site)
 
@@ -114,7 +114,7 @@ self.addEventListener('notificationclick', function (e) {
   console.log('sw: notificationclick thread=' + thread); // debug
   e.notification.close();
   var target = IS_IPHONE ? self.registration.scope + (thread ? '?thread=' + encodeURIComponent(thread) : '') // stays inside the Home Screen app, which forwards to SuperEmma
-                         : EXEC_URL + '?' + DESKTOP_QUERY + (thread ? '&thread=' + encodeURIComponent(thread) : '');   // desktop view in a new Chrome tab
+                         : EXEC_URL + '?' + DESKTOP_QUERY + (thread ? '&thread=' + encodeURIComponent(thread) + '&from=alert' : '');   // desktop view in a new Chrome tab; from=alert lets the SuperEmma keys extension move it into the tab already open (2026-12-29)
   if (!IS_IPHONE) { e.waitUntil(self.clients.openWindow(target)); return; }
   // iPhone and iPad (2026-12-21): opening a page reloaded the whole app even when it was open. The thread goes to the relay instead,
   // and iOS just brings the app forward; SuperEmma (MailTabs.html mtTapCheck_) picks it up there and opens the email in place.
