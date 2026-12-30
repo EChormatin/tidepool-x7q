@@ -8,9 +8,10 @@ var IS_IPHONE = /iPhone|iPad|iPod/.test(self.navigator.userAgent); // iPhone ope
 var BADGE_KIND = 'badge';           // payload.kind of a badge-only push (Push.gs pushBadgeToIcons_, 2026-12-12): set the icon number, show nothing that stays
 var BADGE_TAG = 'superemma-badge';  // tag of its notification, so it can be found and closed
 var BADGE_CLOSE_MS = [0, 600];      // waits before each pass that closes that notification (the second pass catches one that was not up yet)
-var CODE_KIND = 'code';             // payload.kind of a verification code alert (CodeAlerts.gs, 2026-12-30): a click on the Mac opens COPY_PAGE, which copies the code and closes
+var CODE_KIND = 'code';             // payload.kind of a verification code alert (CodeAlerts.gs, 2026-12-30): a click on the Mac copies the code (COPY_PAGE opens only when the extension is off)
 var COPY_PAGE = 'copy.html';        // relative to this file
-var SW_VERSION = '2026-12-30a';     // logged on each push, so the console shows which worker is running
+var COPY_ASK = 'https://superemma.invalid/copy?c=';   // answered only by the SuperEmma keys extension
+var SW_VERSION = '2026-12-30b';     // logged on each push, so the console shows which worker is running
 var CONFIG_CACHE = 'superemma-config';  // cache holding the relay address and secret from the last open (2026-12-21), so a tap can reach the relay after the worker restarts
 var CONFIG_KEY = 'relay-config.json';   // its entry name (never fetched from the site)
 
@@ -118,7 +119,13 @@ self.addEventListener('notificationclick', function (e) {
   var target = IS_IPHONE ? self.registration.scope + (thread ? '?thread=' + encodeURIComponent(thread) : '') // stays inside the Home Screen app, which forwards to SuperEmma
                          : EXEC_URL + '?' + DESKTOP_QUERY + (thread ? '&thread=' + encodeURIComponent(thread) + '&from=alert' : '');   // desktop view in a new Chrome tab; from=alert lets the SuperEmma keys extension move it into the tab already open (2026-12-29)
   var code = (e.notification.data && e.notification.data.code) || '';
-  if (!IS_IPHONE && code) { e.waitUntil(self.clients.openWindow(self.registration.scope + COPY_PAGE + '#c=' + encodeURIComponent(code) + '&t=' + encodeURIComponent(thread))); return; }   // 2026-12-30
+  if (!IS_IPHONE && code) {                            // 2026-12-30 (Emma): copies with no page opened. The SuperEmma keys extension (1.4) answers COPY_ASK and puts the code on the clipboard
+    e.waitUntil(copyByExtension_(code).then(function (ok) {
+      console.log('sw: code ' + (ok ? 'handed to the extension' : 'has no extension to copy it, opening the copy page')); // debug
+      if (!ok) return self.clients.openWindow(self.registration.scope + COPY_PAGE + '?n=' + Date.now() + '#c=' + encodeURIComponent(code) + '&t=' + encodeURIComponent(thread));
+    }));
+    return;
+  }
   if (!IS_IPHONE) { e.waitUntil(self.clients.openWindow(target)); return; }
   // iPhone and iPad (2026-12-21): opening a page reloaded the whole app even when it was open. The thread goes to the relay instead,
   // and iOS just brings the app forward; SuperEmma (MailTabs.html mtTapCheck_) picks it up there and opens the email in place.
@@ -129,6 +136,10 @@ self.addEventListener('notificationclick', function (e) {
     return self.clients.openWindow(target);
   }));
 });
+
+function copyByExtension_(code) {                      // the address does not exist, so without the extension this fails at once and nothing is sent anywhere
+  return fetch(COPY_ASK + encodeURIComponent(code), { mode: 'no-cors', cache: 'no-store' }).then(function () { return true; }, function () { return false; });
+}
 
 function saveTap_(thread) {
   return caches.open(CONFIG_CACHE).then(function (c) { return c.match(CONFIG_KEY); })

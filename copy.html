@@ -11,34 +11,45 @@
   #code { font: 700 44px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 4px; }
   #copy { margin: 16px 0; border: 0; border-radius: 12px; background: #007aff; color: #fff; font: 600 17px -apple-system, BlinkMacSystemFont, sans-serif; padding: 13px 34px; cursor: pointer; }
   a { color: #8e8e93; font-size: 14px; }
+  body.touch #code { font-size: 52px; }
+  body.touch #copy { display: block; width: min(320px, calc(100vw - 48px)); margin: 24px auto; padding: 20px; border-radius: 16px; font-size: 21px; }
+  body.touch a { display: inline-block; padding: 12px; font-size: 16px; }
   @media (prefers-color-scheme: dark) { body { background: #111214; color: #f2f2f7; } }
 </style>
 </head>
 <body>
 <div><div id="code"></div><button id="copy" type="button">Copy code</button><br><a id="mail">Open the email</a></div>
 <script>
-  // Opened on the Mac by a click on a verification code alert (sw.js, 2026-12-30): copies the code and closes itself. The code is after the #, so it never reaches the server.
+  // Opened by a click on a verification code alert (2026-12-30). Mac (sw.js): copies the code and closes itself. iPhone and iPad (worker.js CODE_PAGE_URL): one large
+  // button, since iOS lets a page copy only from a tap inside it; coming back to the app after that opens SuperEmma. The code is after the #, so it never reaches the server.
   // ===== Config =====
   var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzll3o_7wlJSffe0Q-hUEt5QTrJEgFldumEFxr2Ih_IaiFX3zm-uWQV-ujwjmE8BDdh8A/exec'; // live deployment, never change
   var CLOSE_MS = 700;                                  // how long "Copied" shows before the tab closes
 
+  var IS_TOUCH = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   var q = new URLSearchParams(location.hash.slice(1)), code = q.get('c') || '', thread = q.get('t') || '';
   var btn = document.getElementById('copy'), mail = document.getElementById('mail'), done = false;
   if (!/^[A-Za-z0-9]{4,8}$/.test(code)) code = '';
   history.replaceState(null, '', location.pathname);  // keeps the code out of the address bar
   document.getElementById('code').textContent = code || 'No code';
   if (/^[0-9a-f]{8,24}$/i.test(thread)) mail.href = EXEC_URL + '?view=desktop&thread=' + thread + '&from=alert'; else mail.style.display = 'none';
+  if (IS_TOUCH) {
+    document.body.className = 'touch';
+    if (thread && mail.href) { mail.href = './?thread=' + thread; }
+    if (!code) location.replace('./');                 // reopened later with no code left: straight to SuperEmma
+    var left = false;
+    document.addEventListener('visibilitychange', function () { if (document.hidden) left = done; else if (left) location.replace('./'); });   // back in the app after copying
+  }
   function copy_(why) {
     if (done || !code) return;
     navigator.clipboard.writeText(code).then(function () {
-      done = true; btn.textContent = 'Copied'; document.title = 'Copied';
+      done = true; btn.textContent = IS_TOUCH ? 'Copied, go paste it' : 'Copied'; document.title = 'Copied';
       console.log('copy page: copied (' + why + ')'); // debug
-      setTimeout(function () { window.close(); }, CLOSE_MS);
+      if (!IS_TOUCH) setTimeout(function () { window.close(); }, CLOSE_MS);
     }, function (err) { console.log('copy page: refused (' + why + ') ' + err.name); }); // debug: the page was not in front yet, tried again on focus or click
   }
   btn.addEventListener('click', function () { copy_('click'); });
-  window.addEventListener('focus', function () { copy_('focus'); });
-  copy_('open');
+  if (!IS_TOUCH) { window.addEventListener('focus', function () { copy_('focus'); }); copy_('open'); }
 </script>
 </body>
 </html>
