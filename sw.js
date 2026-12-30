@@ -8,7 +8,9 @@ var IS_IPHONE = /iPhone|iPad|iPod/.test(self.navigator.userAgent); // iPhone ope
 var BADGE_KIND = 'badge';           // payload.kind of a badge-only push (Push.gs pushBadgeToIcons_, 2026-12-12): set the icon number, show nothing that stays
 var BADGE_TAG = 'superemma-badge';  // tag of its notification, so it can be found and closed
 var BADGE_CLOSE_MS = [0, 600];      // waits before each pass that closes that notification (the second pass catches one that was not up yet)
-var SW_VERSION = '2026-12-29a';     // logged on each push, so the console shows which worker is running
+var CODE_KIND = 'code';             // payload.kind of a verification code alert (CodeAlerts.gs, 2026-12-30): a click on the Mac opens COPY_PAGE, which copies the code and closes
+var COPY_PAGE = 'copy.html';        // relative to this file
+var SW_VERSION = '2026-12-30a';     // logged on each push, so the console shows which worker is running
 var CONFIG_CACHE = 'superemma-config';  // cache holding the relay address and secret from the last open (2026-12-21), so a tap can reach the relay after the worker restarts
 var CONFIG_KEY = 'relay-config.json';   // its entry name (never fetched from the site)
 
@@ -25,7 +27,7 @@ self.addEventListener('push', function (e) {
     return;
   }
   var title = data.title || 'SuperEmma';
-  var opts = { body: data.body || '', icon: data.icon || (data.kind === 'draft' ? DRAFT_ICON : NOTIF_ICON), data: { threadId: data.threadId || '' } };   // data.icon: the sender's face from the relay (2026-12-07); the Mac shows it at the right of the banner, iPhone ignores it
+  var opts = { body: data.body || '', icon: data.icon || (data.kind === 'draft' ? DRAFT_ICON : NOTIF_ICON), data: { threadId: data.threadId || '', code: data.kind === CODE_KIND ? String(data.code || '') : '' } };   // data.icon: the sender's face from the relay (2026-12-07); the Mac shows it at the right of the banner, iPhone ignores it
   var shown = self.registration.showNotification(title, opts)
     .then(function () { console.log('sw: notification shown' + (data.icon ? ' with face' : '')); }) // debug
     .catch(function (err) {
@@ -115,6 +117,8 @@ self.addEventListener('notificationclick', function (e) {
   e.notification.close();
   var target = IS_IPHONE ? self.registration.scope + (thread ? '?thread=' + encodeURIComponent(thread) : '') // stays inside the Home Screen app, which forwards to SuperEmma
                          : EXEC_URL + '?' + DESKTOP_QUERY + (thread ? '&thread=' + encodeURIComponent(thread) + '&from=alert' : '');   // desktop view in a new Chrome tab; from=alert lets the SuperEmma keys extension move it into the tab already open (2026-12-29)
+  var code = (e.notification.data && e.notification.data.code) || '';
+  if (!IS_IPHONE && code) { e.waitUntil(self.clients.openWindow(self.registration.scope + COPY_PAGE + '#c=' + encodeURIComponent(code) + '&t=' + encodeURIComponent(thread))); return; }   // 2026-12-30
   if (!IS_IPHONE) { e.waitUntil(self.clients.openWindow(target)); return; }
   // iPhone and iPad (2026-12-21): opening a page reloaded the whole app even when it was open. The thread goes to the relay instead,
   // and iOS just brings the app forward; SuperEmma (MailTabs.html mtTapCheck_) picks it up there and opens the email in place.

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copy code</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #f7f8fb; color: #1c1c1e; text-align: center; }
+  #code { font: 700 44px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 4px; }
+  #copy { margin: 16px 0; border: 0; border-radius: 12px; background: #007aff; color: #fff; font: 600 17px -apple-system, BlinkMacSystemFont, sans-serif; padding: 13px 34px; cursor: pointer; }
+  a { color: #8e8e93; font-size: 14px; }
+  @media (prefers-color-scheme: dark) { body { background: #111214; color: #f2f2f7; } }
+</style>
+</head>
+<body>
+<div><div id="code"></div><button id="copy" type="button">Copy code</button><br><a id="mail">Open the email</a></div>
+<script>
+  // Opened on the Mac by a click on a verification code alert (sw.js, 2026-12-30): copies the code and closes itself. The code is after the #, so it never reaches the server.
+  // ===== Config =====
+  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzll3o_7wlJSffe0Q-hUEt5QTrJEgFldumEFxr2Ih_IaiFX3zm-uWQV-ujwjmE8BDdh8A/exec'; // live deployment, never change
+  var CLOSE_MS = 700;                                  // how long "Copied" shows before the tab closes
+
+  var q = new URLSearchParams(location.hash.slice(1)), code = q.get('c') || '', thread = q.get('t') || '';
+  var btn = document.getElementById('copy'), mail = document.getElementById('mail'), done = false;
+  if (!/^[A-Za-z0-9]{4,8}$/.test(code)) code = '';
+  history.replaceState(null, '', location.pathname);  // keeps the code out of the address bar
+  document.getElementById('code').textContent = code || 'No code';
+  if (/^[0-9a-f]{8,24}$/i.test(thread)) mail.href = EXEC_URL + '?view=desktop&thread=' + thread + '&from=alert'; else mail.style.display = 'none';
+  function copy_(why) {
+    if (done || !code) return;
+    navigator.clipboard.writeText(code).then(function () {
+      done = true; btn.textContent = 'Copied'; document.title = 'Copied';
+      console.log('copy page: copied (' + why + ')'); // debug
+      setTimeout(function () { window.close(); }, CLOSE_MS);
+    }, function (err) { console.log('copy page: refused (' + why + ') ' + err.name); }); // debug: the page was not in front yet, tried again on focus or click
+  }
+  btn.addEventListener('click', function () { copy_('click'); });
+  window.addEventListener('focus', function () { copy_('focus'); });
+  copy_('open');
+</script>
+</body>
+</html>
